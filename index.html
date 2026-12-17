@@ -85,7 +85,7 @@ input[type=range]{accent-color:var(--accent);width:100%;min-width:0}
 aside .tone{font-size:14px;margin-top:-2px}
 hr{width:100%;margin:0;border:0;border-top:1px solid var(--line)}
 .secondary{color:var(--hint);font-size:13px;text-decoration:underline;text-underline-offset:4px}
-#save{min-height:42px}
+#save{min-height:42px;flex:1.35}
 [hidden]{display:none!important}
 @media(min-width:1650px){#grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:1160px){#grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
@@ -121,6 +121,7 @@ textarea,.search input{font-size:1rem}
 <symbol id="heart" viewBox="0 0 24 24"><path d="M20.5 5.8a5.5 5.5 0 0 0-7.8 0L12 6.6l-.8-.8a5.5 5.5 0 1 0-7.7 7.8L12 22l8.5-8.4a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
 <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 2.9 6.8 7.1.6-5.4 4.8 1.6 7.1-6.2-3.8-6.2 3.8 1.6-7.1L2 9.4l7.1-.6Z"/></symbol>
 <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+<symbol id="share" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M5 12H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-1"/></symbol>
 </svg>
 <div class="wrap">
 <header>
@@ -148,14 +149,14 @@ textarea,.search input{font-size:1rem}
 </div>
 <aside>
 <div><div id="picId" class="id"></div><h2 id="name"></h2><p class="note"><span id="dims"></span>　<a id="origin" target="_blank" rel="noopener noreferrer">來源</a></p></div>
-<div class="flex"><button class="button" id="original"><svg><use href="#download"/></svg>存無字圖</button><button class="button" id="like"><svg><use href="#heart"/></svg><span>收藏</span></button></div>
+<div class="flex"><button class="button" id="original"><svg><use href="#download"/></svg>存無字圖</button><button class="button" id="shareOriginal"><svg><use href="#share"/></svg>分享無字圖</button><button class="button" id="like"><svg><use href="#heart"/></svg><span>收藏</span></button></div>
 <hr>
 <div class="flex"><strong>自己配字</strong><button class="secondary" id="clear">清空文字</button></div>
 <label class="field">上方文字<textarea rows="1" id="upper" maxlength="120" placeholder="可留白，按 Enter 換行"></textarea></label>
 <label class="field">下方文字<textarea rows="1" id="lower" maxlength="120" placeholder="可留白，按 Enter 換行"></textarea></label>
 <div class="flex tone"><label for="scale">字級</label><input id="scale" type="range" min="4" max="18" value="10" step="0.5"><select id="tone" aria-label="字色"><option value="#fff">白字黑邊</option><option value="#ffdf41">黃字黑邊</option><option value="#151515">黑字白邊</option></select></div>
 <p class="note">可在照片上拖曳文字調整位置。</p>
-<button class="button primary" id="save"><svg><use href="#download"/></svg>另存配字圖 PNG</button>
+<div class="flex"><button class="button primary" id="save"><svg><use href="#download"/></svg>另存配字圖 PNG</button><button class="button" id="shareCaption"><svg><use href="#share"/></svg>分享配字圖</button></div>
 <p class="note" id="exportInfo"></p>
 </aside></div></dialog>
 <script>
@@ -249,18 +250,18 @@ function openCat(i){
  $('dims').textContent=it.w+' × '+it.h+' px';
  const origin=$('origin');if(it.src){origin.hidden=false;origin.href=it.src;origin.textContent='來源 · '+it.site}else{origin.hidden=true;origin.removeAttribute('href')}
  $('copyLink').textContent='複製這張的連結';
- $('original').disabled=true;$('progress').textContent='正在載入照片…';$('exportInfo').textContent='';
+ $('original').disabled=$('shareOriginal').disabled=true;shareFiles={original:null,caption:null};captionShareToken++;$('progress').textContent='正在載入照片…';$('exportInfo').textContent='';
  art.width=it.w;art.height=it.h;boxes=[];
  if(location.hash!=='#'+it.n) history.replaceState(null,'','#'+it.n);
  for(const k of ['upper','lower','scale','tone'])$(k).value=state[k];
  $('where').textContent=(shown.indexOf(i)+1)+' / '+shown.length;
  $('prevPic').disabled=$('nextPic').disabled=shown.length===1;
- $('save').disabled=true;syncFav();ctx.clearRect(0,0,art.width,art.height);
+ $('save').disabled=$('shareCaption').disabled=true;syncFav();ctx.clearRect(0,0,art.width,art.height);
  if(!dialog.open)dialog.showModal();
  dialog.scrollTop=0;
  const item=new Image();item.onload=()=>{
   if(serialNow!==serial)return;
-  $('progress').textContent='';$('original').disabled=false;img=item;const factor=Math.max(1,960/Math.max(item.naturalWidth,item.naturalHeight));
+  $('progress').textContent='';$('original').disabled=$('shareOriginal').disabled=false;img=item;prepareOriginalShare();const factor=Math.max(1,960/Math.max(item.naturalWidth,item.naturalHeight));
   art.width=Math.round(item.naturalWidth*factor);art.height=Math.round(item.naturalHeight*factor);
   paint()
  };
@@ -288,7 +289,7 @@ function paint(){
   boxes.push({x,y,half,volume,j});
   rows.forEach((r,l)=>{const top=y+(l+.52)*line;ctx.strokeText(r,x,top);ctx.fillText(r,x,top)})
  });
- $('save').disabled=!boxes.length;
+ $('save').disabled=$('shareCaption').disabled=!boxes.length;scheduleCaptionShare();
  $('exportInfo').textContent='配字圖 '+w+' × '+h+' px，文字不會上傳。'
 }
 function point(e){const r=art.getBoundingClientRect();return [(e.clientX-r.left)*art.width/r.width,(e.clientY-r.top)*art.height/r.height]}
@@ -300,6 +301,17 @@ for(const k of ['upper','lower','scale','tone'])$(k).oninput=()=>{state[k]=$(k).
 $('clear').onclick=()=>{state.upper=state.lower=$('upper').value=$('lower').value='';state.pos=[[.5,.06],[.5,.94]];paint()};
 $('like').onclick=()=>toggle(active);
 $('save').onclick=()=>{const it=cats[active];art.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=it.n+'_'+it.title+'_配字.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)},'image/png')};
+const canShareFiles=(()=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File(['.'],'cat.png',{type:'image/png'})]}))}catch(e){return false}})();
+if(!canShareFiles){$('shareOriginal').hidden=true;$('shareCaption').hidden=true}
+let shareFiles={original:null,caption:null},captionShareTimer=null,captionShareToken=0;
+function downloadFile(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+function shareImageFile(file){if(!file)return;if(canShareFiles&&navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(err=>{if(err&&err.name!=='AbortError'&&err.name!=='InvalidStateError')downloadFile(file)})}else downloadFile(file)}
+function prepareOriginalShare(){shareFiles.original=null;if(!canShareFiles||!img)return;const it=cats[active],c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);c.toBlob(blob=>{if(blob&&cats[active]===it)shareFiles.original=new File([blob],it.n+'_'+it.title+'.png',{type:'image/png'})},'image/png')}
+function prepareCaptionShare(){const token=++captionShareToken;shareFiles.caption=null;if(!canShareFiles||!img||!boxes.length)return;const it=cats[active];art.toBlob(blob=>{if(blob&&token===captionShareToken&&cats[active]===it)shareFiles.caption=new File([blob],it.n+'_'+it.title+'_配字.png',{type:'image/png'})},'image/png')}
+function scheduleCaptionShare(){clearTimeout(captionShareTimer);captionShareTimer=setTimeout(prepareCaptionShare,250)}
+function sharePrepared(kind,prepare){if(shareFiles[kind])return shareImageFile(shareFiles[kind]);prepare();let tries=0;const wait=setInterval(()=>{if(shareFiles[kind]||++tries>30){clearInterval(wait);if(shareFiles[kind])shareImageFile(shareFiles[kind])}},100)}
+$('shareOriginal').onclick=()=>sharePrepared('original',prepareOriginalShare);
+$('shareCaption').onclick=()=>sharePrepared('caption',prepareCaptionShare);
 function step(n){openCat(shown[(shown.indexOf(active)+n+shown.length)%shown.length])}
 $('prevPic').onclick=()=>step(-1);$('nextPic').onclick=()=>step(1);
 $('close').onclick=()=>dialog.close();
